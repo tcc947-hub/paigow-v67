@@ -1696,9 +1696,9 @@ function applyDoc(raw){
   const stage=d.stage||'idle';
   if(d.dice&&d.dice.id&&me.diceId!==d.dice.id){me.diceId=d.dice.id;playDice(d.dice.faces,null);}
   /* 闲家也看到切牌动画：第一次收到时只记下编号，之后每出现一次新的切牌就播放一次 */
+  if(me.cutId===undefined){me.cutId=(d.cut&&d.cut.id)||null;}
   if(d.cut&&d.cut.id){
-    if(me.cutId===undefined){me.cutId=d.cut.id;}
-    else if(me.cutId!==d.cut.id){me.cutId=d.cut.id; if(!me.iAmDealer&&d.cut.deck&&d.cut.style){if(Array.isArray(d.cut.faces)&&d.cut.faces.length===3)window.LAST_TOTAL=d.cut.faces[0]+d.cut.faces[1]+d.cut.faces[2];try{playCutScene(d.cut.style,function(){},d.cut.deck.map(dec));}catch(e){}}}
+    if(me.cutId!==d.cut.id){me.cutId=d.cut.id; if(!me.iAmDealer&&d.cut.deck&&d.cut.style){if(Array.isArray(d.cut.faces)&&d.cut.faces.length===3)window.LAST_TOTAL=d.cut.faces[0]+d.cut.faces[1]+d.cut.faces[2];try{playCutScene(d.cut.style,function(){},d.cut.deck.map(dec));}catch(e){}}}
   }
   const key=(d.round||0)+':'+stage;
   const dh=(d.hands&&d.hands[K(dealer)])||{front:[],back:[],valid:true};
