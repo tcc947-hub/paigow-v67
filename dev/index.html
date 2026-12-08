@@ -1775,7 +1775,8 @@ function writeDeal(faces){
   const me=MP, d=me.doc||{}, dealer=me.seat;
   const total=faces[0]+faces[1]+faces[2];
   const start=(total-1)%8, occ=seatsOf(d), slotsR={}, dealtR=[];
-  for(let i=0;i<8;i++){const p=RING[(start+i)%8]; if(p===0)slotsR[K(dealer)]=i; else if(p!==dealer&&occ.includes(p)){slotsR[K(p)]=i;dealtR.push(p);}}
+  /* 庄家的牌是飞到庄家自己座位洞的那一叠（动画里中间的 0 号洞不发给任何人） */
+  for(let i=0;i<8;i++){const p=RING[(start+i)%8]; if(p===dealer)slotsR[K(dealer)]=i; else if(p!==0&&occ.includes(p)){slotsR[K(p)]=i;dealtR.push(p);}}
   const dealt=dealtR;
   if(!dealt.length){mpStatus(L('至少需要一位闲家入座才能发牌','At least one player must be seated to deal'));S.phase='idle';render();return;}
   const slots=slotsR;
