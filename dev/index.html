@@ -1732,7 +1732,8 @@ function applyDoc(raw){
     }
   }
   /* 庄家座位已经没人（离开或掉线）：由当前最小编号的有效座位接任 */
-  if(stage==='idle'&&!aliveSeat(d,dealer)&&seatsOf(d).filter(k=>!isBot(d,k))[0]===me.seat){me.ref.update({dealer:me.seat,held:1}).catch(mpErr);return;}
+  /* 庄家已经离开（没有心跳）：由第一位在座的真人接任，并结束卡住的这一局，新庄家可以摆牌或加机器人 */
+  if(!aliveSeat(d,dealer)&&seatsOf(d).filter(k=>!isBot(d,k))[0]===me.seat){me.ref.update({stage:'idle',dealer:me.seat,held:1,dealt:null,hands:null,res:null,deck:null,dice:null}).catch(mpErr);return;}
   /* 机器人：庄家开牌后，庄家的客户端替机器人理牌并开牌 */
   if(stage==='arrange'&&me.iAmDealer&&!me.botOpening&&dealerOpened(d)){
     const need=pl(d).filter(s=>isBot(d,s)&&!((d.hands||{})[K(s)]||{}).opened);
