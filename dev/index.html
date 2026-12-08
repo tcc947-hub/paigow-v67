@@ -295,7 +295,7 @@ details p{margin:6px 0 0}
     <div class="mp" id="mpBar">
       <span class="mp-st" id="mpStatus">单机模式</span>
       <div id="mpNotice" class="mp-notice" hidden></div>
-      <div class="mp-panel" id="mpPanel"><div class="seats" id="seatBtns"></div></div>
+      <div class="mp-panel" id="mpPanel"><div class="seats" id="seatBtns"></div><div class="botBar" id="botBar" hidden><button class="btn ghost small" id="btnBotAdd" type="button">+ 机器人</button><button class="btn ghost small" id="btnBotDel" type="button">- 机器人</button></div></div>
     </div>
   </header>
 
@@ -1477,6 +1477,8 @@ $('#btnOpen').addEventListener('click',()=>{
   if(MP){mpOpen();return;}
   settle();render();
 });
+$('#btnBotAdd').addEventListener('click',botAdd);
+$('#btnBotDel').addEventListener('click',botDel);
 $('#btnNext').addEventListener('click',()=>{
   if(MP){mpNext();return;}
   if(S.bank<=0){S.bank=1000;S.bet=50;}
@@ -1517,7 +1519,7 @@ function aliveSeat(d,k){const t=((d&&d.seen)||{})[K(k)];return !!(d&&d.seats&&d.
 function seatsOf(d){return SEATS.filter(k=>aliveSeat(d,k));}
 function startHB(){
   if(HB)clearInterval(HB);
-  HB=setInterval(()=>{ if(MP&&MP.ref&&MP.seat)MP.ref.update({seen:{[K(MP.seat)]:Date.now()}}).catch(()=>{}); },HB_MS);
+  HB=setInterval(()=>{ if(!(MP&&MP.ref&&MP.seat))return; const up={seen:{[K(MP.seat)]:Date.now()}}; if(MP.iAmDealer&&MP.doc&&MP.doc.bots){const sn={};Object.keys(MP.doc.bots).forEach(k=>{if(MP.doc.bots[k])sn[k]=Date.now();});if(Object.keys(sn).length)up.seen=Object.assign({},up.seen,sn);} MP.ref.update(up).catch(()=>{}); },HB_MS);
 }
 /* 闲家顺序：从庄家的下一个座位开始，顺时针，不含庄家 */
 function orderedPlayers(dealer,occ){
@@ -1696,7 +1698,7 @@ function applyDoc(raw){
   const key=(d.round||0)+':'+stage;
   const dh=(d.hands&&d.hands[K(dealer)])||{front:[],back:[],valid:true};
   if(key!==me.key){
-    me.key=key;me.settling=false;me.sheetOpen=(stage==='arrange');
+    me.key=key;me.settling=false;me.botOpening=false;me.sheetOpen=(stage==='arrange');
     S.autoAll=null;S.landed=null;S.flash='';S.swapSel=-1;
     if(stage==='arrange'){
       const deck=(d.deck||[]).map(dec);
@@ -1730,7 +1732,16 @@ function applyDoc(raw){
     }
   }
   /* 庄家座位已经没人（离开或掉线）：由当前最小编号的有效座位接任 */
-  if(stage==='idle'&&!aliveSeat(d,dealer)&&seatsOf(d)[0]===me.seat){me.ref.update({dealer:me.seat,held:1}).catch(mpErr);return;}
+  if(stage==='idle'&&!aliveSeat(d,dealer)&&seatsOf(d).filter(k=>!isBot(d,k))[0]===me.seat){me.ref.update({dealer:me.seat,held:1}).catch(mpErr);return;}
+  /* 机器人：庄家开牌后，庄家的客户端替机器人理牌并开牌 */
+  if(stage==='arrange'&&me.iAmDealer&&!me.botOpening&&dealerOpened(d)){
+    const need=pl(d).filter(s=>isBot(d,s)&&!((d.hands||{})[K(s)]||{}).opened);
+    if(need.length){
+      me.botOpening=true;const up={};
+      need.forEach(s=>{const h=d.hands[K(s)];const r=houseWay((h.pool||[]).map(dec));up['hands.'+K(s)]={front:r.front.map(enc),back:r.back.map(enc),opened:true,valid:r.valid!==false};});
+      me.ref.update(up).catch(e=>{me.botOpening=false;mpErr(e);});
+    }
+  }
   /* 庄家：所有闲家都开牌后自动结算（放到下一拍执行，避免重入） */
   if(stage==='arrange'&&me.iAmDealer&&!me.settling&&allOpened(d)&&dealerOpened(d)){
     me.settling=true;
@@ -1765,7 +1776,7 @@ function writeDeal(faces){
   /* v117（改）：庄家自己理牌：先给庄家一叠 4 张（pool），庄家像闲家一样分成两墩后开牌 */
   const hands={[K(dealer)]:{pool:deck.slice(4*j0,4*j0+4).map(enc),front:[],back:[],valid:true,opened:false}};
   dealt.forEach(s=>{const j=slots[K(s)];hands[K(s)]={pool:deck.slice(4*j,4*j+4).map(enc),front:[],back:[],opened:false};});
-  const body={round:d.round||0,dealer,stage:'arrange',deck:deck.map(enc),dealt,slots,dice:{id:me.diceId,faces},hands,res:{},seats:d.seats||{},seen:d.seen||{},bank:d.bank||{},names:d.names||{},held:d.held||1};
+  const body={round:d.round||0,dealer,stage:'arrange',deck:deck.map(enc),dealt,slots,dice:{id:me.diceId,faces},hands,res:{},seats:d.seats||{},seen:d.seen||{},bank:d.bank||{},names:d.names||{},held:d.held||1,bots:d.bots||{}};
   S.deck=null;S.swapSel=-1;S.phase='arrange';S.pool=[];S.front=[];S.back=[];
   me.ref.set(body).catch(mpErr);
   render();
@@ -1806,7 +1817,7 @@ function mpSettle(){
   me.ref.update({stage:'result',res,bank}).catch(mpErr);
   /* 筹码按名字保存：庄家结算后把每位玩家的筹码写到自己名字下面 */
   const names=d.names||{};
-  for(const k of Object.keys(bank)){const nmk=names[k]; if(nmk){try{DB.collection('players').doc(pidOf(nmk)).set({name:nmk,bank:bank[k],updated:Date.now()},{merge:true}).catch(()=>{});}catch(e){}}}
+  for(const k of Object.keys(bank)){const nmk=names[k]; if(nmk&&!isBot(d,k)){try{DB.collection('players').doc(pidOf(nmk)).set({name:nmk,bank:bank[k],updated:Date.now()},{merge:true}).catch(()=>{});}catch(e){}}}
 }
 /* 庄家：下一局，庄家顺时针交给下一位入座的人 */
 function mpNext(){
@@ -1823,7 +1834,7 @@ function mpNext(){
   /* 5.3(a)：只能由上一局参与过的闲家坐庄；5.4：逆时针交给下一个座位。没有人符合时，庄家暂留（5.6 房家坐庄尚未实现） */
   const order=orderedPlayers(MP.seat,seats);
   const played=pl(d);
-  const next=nn(order.find(k=>played.includes(k)&&funds(k)),MP.seat);
+  const next=nn(order.find(k=>played.includes(k)&&funds(k)&&!isBot(d,k)),MP.seat);
   MP.ref.update({stage:'idle',round:(d.round||0)+1,dealer:next,held:1,dealt:null,hands:null,res:null,deck:null,dice:null}).catch(mpErr);
 }
 /* 其他座位：只读显示，已开牌或结算后才显示牌面 */
@@ -1955,8 +1966,27 @@ function placeOwnTiles(onTable,seat){
     pb.style.left='';pb.style.top='';pb.style.transform='';
   }
 }
+/* 机器人：由庄家加入空座位，不会坐庄，每局自动理牌和开牌（和真人一样下注 MP_BET） */
+function isBot(d,k){return !!(d&&d.bots&&d.bots[K(k)]);}
+function botAdd(){
+  const d=(MP&&MP.doc)||{};
+  if(!MP||!MP.iAmDealer||d.stage&&d.stage!=='idle')return;
+  const free=SEATS.find(k=>!aliveSeat(d,k));
+  if(free==null){mpStatus(L('座位已满','Table is full'));return;}
+  const n=free;
+  MP.ref.update({seats:{[K(free)]:true},names:{[K(free)]:L('机器人','Bot')+' '+n},bank:{[K(free)]:1000},seen:{[K(free)]:Date.now()},bots:{[K(free)]:true}}).catch(mpErr);
+}
+function botDel(){
+  const d=(MP&&MP.doc)||{};
+  if(!MP||!MP.iAmDealer||d.stage&&d.stage!=='idle')return;
+  const bots=SEATS.filter(k=>isBot(d,k)&&aliveSeat(d,k));
+  if(!bots.length){mpStatus(L('没有机器人','No bots at the table'));return;}
+  const k=bots[bots.length-1];
+  MP.ref.update({seats:{[K(k)]:false},seen:{[K(k)]:null},bots:{[K(k)]:null}}).catch(mpErr);
+}
 function renderHoles(){
   const d=(MP&&MP.doc)||PREVDOC||{};
+  const bb=$('#botBar'); if(bb)bb.hidden=!(MP&&MP.iAmDealer&&MP.doc&&(!MP.doc.stage||MP.doc.stage==='idle'));
   SEATS.forEach(k=>{
     const b=holeEls[k]; if(!b)return;
     const taken=aliveSeat(d,k);
@@ -1967,7 +1997,8 @@ function renderHoles(){
     b.classList.toggle('banker',banker);
     const st=b.querySelector('.hstat');
     const dealtK=(!!MP&&!!MP.doc&&pl(MP.doc).includes(k))||(!MP&&!!window.SOLO_DEALT&&k!==0);
-    const who=mine?L('你','You'):banker?L('庄','Banker'):taken?L('有人','Taken'):L('空位','Empty');
+    const nmK=((d.names||{})[K(k)])||'';
+    const who=mine?L('你','You'):taken?((nmK||L('有人','Taken'))+(banker?L(' · 庄',' · Banker'):'')):L('空位','Empty');
     let info='';
     if(MP&&MP.doc&&MP.doc.stage==='result'&&(MP.doc.res||{})[K(k)]){
       const dl=(MP.doc.res||{})[K(k)].delta||0;
