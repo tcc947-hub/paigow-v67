@@ -995,7 +995,7 @@ function applyCutStyle(id){
   S.cutScene=true;
   const before=S.deck.slice();
   /* 联机：庄家把切牌的方式和切之前的牌写进牌桌，闲家端就能看到同样的切牌动画 */
-  if(MP&&MP.iAmDealer&&MP.ref){const cid=Date.now().toString(36)+Math.random().toString(36).slice(2,6);MP.cutId=cid;try{MP.ref.update({cut:{id:cid,style:id,deck:before.map(enc),faces:(S.rollFaces&&S.rollFaces.length===3)?S.rollFaces:null}}).catch(()=>{});}catch(e){}}
+  if(MP&&MP.actDealer&&MP.ref){const cid=Date.now().toString(36)+Math.random().toString(36).slice(2,6);MP.cutId=cid;try{MP.ref.update({cut:{id:cid,style:id,deck:before.map(enc),faces:(S.rollFaces&&S.rollFaces.length===3)?S.rollFaces:null}}).catch(()=>{});}catch(e){}}
   playCutScene(id,own=>{
     S.cutScene=false;
     if(!S.deck||S.cutDone)return;
@@ -1226,7 +1226,7 @@ function render(){
     b.disabled=!idle||v>S.bank;
   });
   $('#betBar').hidden=!idle||!!MP;
-  $('#btnDeal').hidden=!idle||(!!MP&&(!MP.iAmDealer||!mpOthers()));
+  $('#btnDeal').hidden=!idle||(!!MP&&(!MP.actDealer||!mpOthers()));
   $('#btnDeal').textContent=S.bank<=0?L('重新开始','Restart'):L('摆牌洗牌','Shuffle');
   const shuf=S.phase==='shuffle'||S.phase==='cut'||S.phase==='dealing';
   const cutting=S.phase==='cut';
@@ -1263,7 +1263,7 @@ function render(){
   $('#btnOpen').hidden=!arr||(!!MP&&((!mpDealtMe()&&!MP.iAmDealer)||myOpened()));
   $('#btnOpen').textContent=L('开牌','Reveal');
   $('#btnOpen').disabled=!canOpen();
-  $('#btnNext').hidden=!res||(!!MP&&!MP.iAmDealer);
+  $('#btnNext').hidden=!res||(!!MP&&!MP.actDealer);
   $('#btnNext').textContent=S.bank<=0?L('重新开始','Restart'):L('下一局','Next');
   $('#poolRow').hidden=!arr;
   $('#btnLeave').hidden=!(MP&&!MP.iAmDealer&&(idle||res));
@@ -1524,7 +1524,7 @@ function aliveSeat(d,k){const t=((d&&d.seen)||{})[K(k)];return !!(d&&d.seats&&d.
 function seatsOf(d){return SEATS.filter(k=>aliveSeat(d,k));}
 function startHB(){
   if(HB)clearInterval(HB);
-  HB=setInterval(()=>{ if(!(MP&&MP.ref&&MP.seat))return; const up={seen:{[K(MP.seat)]:Date.now()}}; if(MP.iAmDealer&&MP.doc&&MP.doc.bots){const sn={};Object.keys(MP.doc.bots).forEach(k=>{if(MP.doc.bots[k])sn[k]=Date.now();});if(Object.keys(sn).length)up.seen=Object.assign({},up.seen,sn);} MP.ref.update(up).catch(()=>{}); },HB_MS);
+  HB=setInterval(()=>{ if(!(MP&&MP.ref&&MP.seat))return; const up={seen:{[K(MP.seat)]:Date.now()}}; if(MP.isBotHost&&MP.doc&&MP.doc.bots){const sn={};Object.keys(MP.doc.bots).forEach(k=>{if(MP.doc.bots[k])sn[k]=Date.now();});if(Object.keys(sn).length)up.seen=Object.assign({},up.seen,sn);} MP.ref.update(up).catch(()=>{}); },HB_MS);
 }
 /* 闲家顺序：从庄家的下一个座位开始，顺时针，不含庄家 */
 function orderedPlayers(dealer,occ){
@@ -1691,6 +1691,10 @@ function applyDoc(raw){
   me.prevOc=oc;
   const dealer=Number(d.dealer);
   me.dealer=dealer; me.iAmDealer=dealer===me.seat;
+  const botHostSeat=seatsOf(d).filter(k=>!isBot(d,k))[0];
+  me.isBotHost=botHostSeat===me.seat;
+  me.actBot=isBot(d,dealer)&&me.isBotHost;
+  me.actDealer=me.iAmDealer||me.actBot;
   const bank=d.bank||{};
   S.bank=nn(bank[K(me.iAmDealer?dealer:me.seat)],1000);
   const stage=d.stage||'idle';
@@ -1740,8 +1744,8 @@ function applyDoc(raw){
   /* 庄家已经离开（没有心跳）：由第一位在座的真人接任，并结束卡住的这一局，新庄家可以摆牌或加机器人 */
   if(!aliveSeat(d,dealer)&&seatsOf(d).filter(k=>!isBot(d,k))[0]===me.seat){me.ref.update({stage:'idle',dealer:me.seat,held:1,dealt:null,hands:null,res:null,deck:null,dice:null}).catch(mpErr);return;}
   /* 机器人：庄家开牌后，庄家的客户端替机器人理牌并开牌 */
-  if(stage==='arrange'&&me.iAmDealer&&!me.botOpening&&dealerOpened(d)){
-    const need=pl(d).filter(s=>isBot(d,s)&&!((d.hands||{})[K(s)]||{}).opened);
+  if(stage==='arrange'&&me.isBotHost&&!me.botOpening&&(isBot(d,dealer)||dealerOpened(d))){
+    const need=(isBot(d,dealer)?[dealer]:[]).concat(pl(d)).filter(s=>isBot(d,s)&&!(((d.hands||{})[K(s)]||{}).opened));
     if(need.length){
       me.botOpening=true;const up={};
       need.forEach(s=>{const h=d.hands[K(s)];const r=houseWay((h.pool||[]).map(dec));up['hands.'+K(s)]={front:r.front.map(enc),back:r.back.map(enc),opened:true,valid:r.valid!==false};});
@@ -1749,7 +1753,7 @@ function applyDoc(raw){
     }
   }
   /* 庄家：所有闲家都开牌后自动结算（放到下一拍执行，避免重入） */
-  if(stage==='arrange'&&me.iAmDealer&&!me.settling&&allOpened(d)&&dealerOpened(d)){
+  if(stage==='arrange'&&me.actDealer&&!me.settling&&allOpened(d)&&dealerOpened(d)){
     me.settling=true;
     setTimeout(mpSettle,0);
   }
@@ -1759,7 +1763,7 @@ function applyDoc(raw){
 /* 庄家：发牌。第 1 叠给庄家，之后每位闲家一叠（按顺时针顺序），最多 7 位闲家 */
 function mpDeal(){
   const me=MP, d=me.doc||{};
-  const dealer=me.seat;
+  const dealer=Number(d.dealer);
   if(!seatsOf(d).some(s=>s!==dealer)){mpStatus(L('至少需要一位闲家入座才能发牌','At least one player must be seated to deal'));S.phase='idle';render();return;}
   if(me.rolling)return;
   me.rolling=true;
@@ -1772,7 +1776,7 @@ function mpDeal(){
 }
 /* 按骰子点数决定从哪一位开始发牌：庄在中间（第 1 位），逆时针数 */
 function writeDeal(faces){
-  const me=MP, d=me.doc||{}, dealer=me.seat;
+  const me=MP, d=me.doc||{}, dealer=Number(d.dealer);
   const total=faces[0]+faces[1]+faces[2];
   const start=(total-1)%8, occ=seatsOf(d), slotsR={}, dealtR=[];
   /* 庄家的牌是飞到庄家自己座位洞的那一叠（动画里中间的 0 号洞不发给任何人） */
@@ -1800,7 +1804,7 @@ function mpOpen(){
 /* 名字转成数据库文档名（去掉不能用的符号） */
 function pidOf(n){return String(n).trim().slice(0,12).replace(/[\/\\.#$\[\]]/g,'_')||'guest';}
 function mpSettle(){
-  const me=MP; if(!me||!me.iAmDealer)return;
+  const me=MP; if(!me||!me.actDealer)return;
   const d=me.doc; if(!d||d.stage!=='arrange'||!allOpened(d)||!dealerOpened(d)){me.settling=false;return;}
   const dealer=Number(d.dealer), dh=d.hands[K(dealer)];
   const dF=(dh.front||[]).map(dec), dB=(dh.back||[]).map(dec);
@@ -1831,19 +1835,19 @@ function mpSettle(){
 /* 庄家：下一局，庄家顺时针交给下一位入座的人 */
 function mpNext(){
   const d=MP.doc||{};
-  const seats=seatsOf(d), bank=d.bank||{};
+  const seats=seatsOf(d), bank=d.bank||{}, cur=Number(d.dealer);
   /* 5.3(c)：庄家须能付清其他人的下注 */
   const funds=k=>nn(bank[K(k)],1000)>=MP_BET*Math.max(1,seats.length-1);
   /* 5.4：同一人最多连续坐庄 2 局 */
   const held=d.held||1;
-  if(held<2&&seats.includes(MP.seat)&&funds(MP.seat)){
-    MP.ref.update({stage:'idle',round:(d.round||0)+1,dealer:MP.seat,held:held+1,dealt:null,hands:null,res:null,deck:null,dice:null}).catch(mpErr);
+  if(held<2&&seats.includes(cur)&&funds(cur)){
+    MP.ref.update({stage:'idle',round:(d.round||0)+1,dealer:cur,held:held+1,dealt:null,hands:null,res:null,deck:null,dice:null}).catch(mpErr);
     return;
   }
   /* 5.3(a)：只能由上一局参与过的闲家坐庄；5.4：逆时针交给下一个座位。没有人符合时，庄家暂留（5.6 房家坐庄尚未实现） */
-  const order=orderedPlayers(MP.seat,seats);
+  const order=orderedPlayers(cur,seats);
   const played=pl(d);
-  const next=nn(order.find(k=>played.includes(k)&&funds(k)&&!isBot(d,k)),MP.seat);
+  const next=nn(order.find(k=>played.includes(k)&&funds(k)),cur);
   MP.ref.update({stage:'idle',round:(d.round||0)+1,dealer:next,held:1,dealt:null,hands:null,res:null,deck:null,dice:null}).catch(mpErr);
 }
 /* 其他座位：只读显示，已开牌或结算后才显示牌面 */
@@ -1979,7 +1983,7 @@ function placeOwnTiles(onTable,seat){
 function isBot(d,k){return !!(d&&d.bots&&d.bots[K(k)]);}
 function botAdd(){
   const d=(MP&&MP.doc)||{};
-  if(!MP||!MP.iAmDealer||d.stage&&d.stage!=='idle')return;
+  if(!MP||!MP.isBotHost||d.stage&&d.stage!=='idle')return;
   const free=SEATS.find(k=>!aliveSeat(d,k));
   if(free==null){mpStatus(L('座位已满','Table is full'));return;}
   const n=free;
@@ -1987,7 +1991,7 @@ function botAdd(){
 }
 function botDel(){
   const d=(MP&&MP.doc)||{};
-  if(!MP||!MP.iAmDealer||d.stage&&d.stage!=='idle')return;
+  if(!MP||!MP.isBotHost||d.stage&&d.stage!=='idle')return;
   const bots=SEATS.filter(k=>isBot(d,k)&&aliveSeat(d,k));
   if(!bots.length){mpStatus(L('没有机器人','No bots at the table'));return;}
   const k=bots[bots.length-1];
@@ -1995,7 +1999,7 @@ function botDel(){
 }
 function renderHoles(){
   const d=(MP&&MP.doc)||PREVDOC||{};
-  const bb=$('#botBar'); if(bb)bb.hidden=!(MP&&MP.iAmDealer&&MP.doc&&(!MP.doc.stage||MP.doc.stage==='idle'));
+  const bb=$('#botBar'); if(bb)bb.hidden=!(MP&&MP.isBotHost&&MP.doc&&(!MP.doc.stage||MP.doc.stage==='idle'));
   SEATS.forEach(k=>{
     const b=holeEls[k]; if(!b)return;
     const taken=aliveSeat(d,k);
