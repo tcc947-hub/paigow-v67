@@ -1105,6 +1105,8 @@ function renderStacks(){
 }
 function dealAnimated(){
   window.SOLO_DEALT=true;
+  /* 联机：牌已经在切牌动画里飞到各个座位洞，发牌直接按座位写入，不再用单机的“前两叠飞到你和庄家”动画 */
+  if(MP){S.phase='dealing';S.dealStep=0;S.swapSel=-1;render();setTimeout(deal,600);return;}
   S.phase='dealing';S.dealStep=0;S.swapSel=-1;render();
   const step=()=>{
     S.dealStep++;render();
