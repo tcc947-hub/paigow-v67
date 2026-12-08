@@ -782,6 +782,7 @@ function startShuffle(){
   /* v108：只点一次就洗好，直接进入切牌（不再有推牌、拖牌等步骤） */
   S.deck=shuffleUniform(TILE_SET.map(t=>({...t})));
   S.swapSel=-1;
+  S.rollFaces=null;
   S.phase='cut';S.cutDone=false;S.cutPick=false;S.diceRolled=false;
   render();
 }
@@ -994,14 +995,15 @@ function applyCutStyle(id){
   S.cutScene=true;
   const before=S.deck.slice();
   /* 联机：庄家把切牌的方式和切之前的牌写进牌桌，闲家端就能看到同样的切牌动画 */
-  if(MP&&MP.iAmDealer&&MP.ref){const cid=Date.now().toString(36)+Math.random().toString(36).slice(2,6);MP.cutId=cid;try{MP.ref.update({cut:{id:cid,style:id,deck:before.map(enc)}}).catch(()=>{});}catch(e){}}
+  if(MP&&MP.iAmDealer&&MP.ref){const cid=Date.now().toString(36)+Math.random().toString(36).slice(2,6);MP.cutId=cid;try{MP.ref.update({cut:{id:cid,style:id,deck:before.map(enc),faces:(S.rollFaces&&S.rollFaces.length===3)?S.rollFaces:null}}).catch(()=>{});}catch(e){}}
   playCutScene(id,own=>{
     S.cutScene=false;
     if(!S.deck||S.cutDone)return;
     /* 优先用动画里真正的结果：每一叠的牌就是动画里那一叠（同一张牌） */
-    const ok=own&&[0,1,2,3,4,5,6,7].every(k=>Array.isArray(own[k])&&own[k].length===4);
+    const ok=own&&[0,1,2,3,4,5,6,7].every(k=>Array.isArray(own['p'+k])&&own['p'+k].length===4);
     if(ok){
-      S.deck=st.order.flatMap(i=>own[i].map(id=>before[id]));
+      /* 动画里第 j 叠（p j）飞到第 j 个座位洞，所以牌堆第 j 叠就是它 */
+      S.deck=[0,1,2,3,4,5,6,7].flatMap(j=>own['p'+j].map(id=>before[id]));
     }else{
       const stacks=[];
       for(let k=0;k<8;k++)stacks.push(before.slice(4*k,4*k+4));
@@ -1459,6 +1461,7 @@ $('#btnRoll').addEventListener('click',()=>{
   if(S.diceRolling)return;
   S.diceRolling=true;render();
   const faces=[1,2,3].map(()=>1+Math.floor(Math.random()*6));
+  S.rollFaces=faces;
   playDice(faces,()=>{S.diceRolling=false;S.diceRolled=true;render();});
 });
 CUT_STYLES.forEach(c=>{const b=document.createElement('button');b.type='button';b.className='btn ghost small';b.dataset.id=c.id;b.addEventListener('click',()=>applyCutStyle(c.id));$('#cutStyles').append(b);});
@@ -1693,7 +1696,7 @@ function applyDoc(raw){
   /* 闲家也看到切牌动画：第一次收到时只记下编号，之后每出现一次新的切牌就播放一次 */
   if(d.cut&&d.cut.id){
     if(me.cutId===undefined){me.cutId=d.cut.id;}
-    else if(me.cutId!==d.cut.id){me.cutId=d.cut.id; if(!me.iAmDealer&&d.cut.deck&&d.cut.style){try{playCutScene(d.cut.style,function(){},d.cut.deck.map(dec));}catch(e){}}}
+    else if(me.cutId!==d.cut.id){me.cutId=d.cut.id; if(!me.iAmDealer&&d.cut.deck&&d.cut.style){if(Array.isArray(d.cut.faces)&&d.cut.faces.length===3)window.LAST_TOTAL=d.cut.faces[0]+d.cut.faces[1]+d.cut.faces[2];try{playCutScene(d.cut.style,function(){},d.cut.deck.map(dec));}catch(e){}}}
   }
   const key=(d.round||0)+':'+stage;
   const dh=(d.hands&&d.hands[K(dealer)])||{front:[],back:[],valid:true};
@@ -1758,7 +1761,8 @@ function mpDeal(){
   if(!seatsOf(d).some(s=>s!==dealer)){mpStatus(L('至少需要一位闲家入座才能发牌','At least one player must be seated to deal'));S.phase='idle';render();return;}
   if(me.rolling)return;
   me.rolling=true;
-  const faces=[1,2,3].map(()=>1+Math.floor(Math.random()*6));
+  const faces=(S.rollFaces&&S.rollFaces.length===3)?S.rollFaces.slice():[1,2,3].map(()=>1+Math.floor(Math.random()*6));
+  S.rollFaces=null;
   const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   me.diceId=id;
   me.ref.update({dice:{id,faces}}).catch(mpErr);
@@ -1768,10 +1772,11 @@ function mpDeal(){
 function writeDeal(faces){
   const me=MP, d=me.doc||{}, dealer=me.seat;
   const total=faces[0]+faces[1]+faces[2];
-  const seq=dealSeq(dealer,seatsOf(d),total);
-  const dealt=seq.filter(s=>s!==dealer);
+  const start=(total-1)%8, occ=seatsOf(d), slotsR={}, dealtR=[];
+  for(let i=0;i<8;i++){const p=RING[(start+i)%8]; if(p===0)slotsR[K(dealer)]=i; else if(p!==dealer&&occ.includes(p)){slotsR[K(p)]=i;dealtR.push(p);}}
+  const dealt=dealtR;
   if(!dealt.length){mpStatus(L('至少需要一位闲家入座才能发牌','At least one player must be seated to deal'));S.phase='idle';render();return;}
-  const slots={};seq.forEach((s,j)=>{slots[K(s)]=j;});
+  const slots=slotsR;
   const deck=S.deck;
   const j0=slots[K(dealer)];
   /* v117（改）：庄家自己理牌：先给庄家一叠 4 张（pool），庄家像闲家一样分成两墩后开牌 */
