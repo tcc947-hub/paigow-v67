@@ -1651,12 +1651,12 @@ function seatButtons(){
   box.innerHTML='';
   renderHoles();
   for(const k of SEATS){
-    const taken=aliveSeat(d,k);
+    const taken=aliveSeat(d,k)&&!isBot(d,k);
     const mine=(!!MP&&MP.seat===k)||stored===K(k);
     const b=document.createElement('button');
     b.type='button';b.className='btn ghost small seat-btn'+(mine?' on':'');
     b.dataset.seat=k;
-    b.textContent=(mine?'✓ ':'')+seatName(k);
+    b.textContent=(mine?'✓ ':'')+seatName(k)+(isBot(d,k)&&!mine?' · '+L('机器人','Bot'):'');
     if(taken&&!mine)b.classList.add('taken');
     box.append(b);
   }
@@ -1756,13 +1756,18 @@ function applyDoc(raw){
     }
     const seats=raw.seats||{};
     const mine=(()=>{try{return localStorage.getItem('pg_seat_'+me.code)===K(me.seat);}catch(e){return false;}})();
-    if(aliveSeat(raw,me.seat)&&!mine){
+    if(isBot(raw,me.seat)&&!mine&&(raw.stage||'idle')!=='idle'){
+      mpStatus(L('机器人正在牌局中，下一局可以入座','A bot is playing this round. You can take the seat next round.'));
+      if(me.unsub)me.unsub();
+      MP=null;render();return;
+    }
+    if(aliveSeat(raw,me.seat)&&!mine&&!isBot(raw,me.seat)){
       mpStatus(L(`${seatName(me.seat)} 已经有人了，请选其他座位`,`${seatName(me.seat)} is taken. Please choose another seat.`));
       if(me.unsub)me.unsub();
       MP=null;render();return;
     }
     const bank=raw.bank||{};
-    me.ref.update({seats:{[K(me.seat)]:true},names:{[K(me.seat)]:me.name},seen:{[K(me.seat)]:Date.now()},bank:{[K(me.seat)]:me.pBank}}).catch(mpErr);
+    me.ref.update({seats:{[K(me.seat)]:true},names:{[K(me.seat)]:me.name},seen:{[K(me.seat)]:Date.now()},bank:{[K(me.seat)]:me.pBank},bots:{[K(me.seat)]:null}}).catch(mpErr);
     try{localStorage.setItem('pg_seat_'+me.code,K(me.seat));}catch(e){}
     startHB();
     return;
@@ -1836,6 +1841,13 @@ function applyDoc(raw){
   if(stage!=='idle'&&!me.actDealer&&seatsOf(d).filter(k=>!isBot(d,k)).length===1&&seatsOf(d).filter(k=>!isBot(d,k))[0]===me.seat){me.ref.update({stage:'idle',dealt:null,hands:null,res:null,deck:null,dice:null,held:1}).catch(mpErr);return;}
   /* 庄家已经离开（没有心跳）：由第一位在座的真人接任，并结束卡住的这一局，新庄家可以摆牌或加机器人 */
   if(!aliveSeat(d,dealer)&&seatsOf(d).filter(k=>!isBot(d,k))[0]===me.seat){me.ref.update({stage:'idle',dealer:me.seat,held:1,dealt:null,hands:null,res:null,deck:null,dice:null}).catch(mpErr);return;}
+  /* 只有我一个真人在桌上（空闲时）：空着的座位自动补机器人 */
+  {const hs=seatsOf(d).filter(k=>!isBot(d,k)); const empty=SEATS.filter(k=>!aliveSeat(d,k));
+   if(stage==='idle'&&hs.length===1&&hs[0]===me.seat&&empty.length&&!(me.fillAt&&Date.now()-me.fillAt<5000)){
+     me.fillAt=Date.now(); const up={seats:{},names:{},bank:{},seen:{},bots:{}};
+     empty.forEach(k=>{up.seats[K(k)]=true;up.names[K(k)]='#bot'+k;up.bank[K(k)]=1000;up.seen[K(k)]=Date.now();up.bots[K(k)]=true;});
+     me.ref.update(up).catch(mpErr); return;
+   }}
   /* 机器人：庄家开牌后，庄家的客户端替机器人理牌并开牌 */
   if(stage==='arrange'&&me.isBotHost&&!me.botOpening&&(isBot(d,dealer)||dealerOpened(d))){
     const need=(isBot(d,dealer)?[dealer]:[]).concat(pl(d)).filter(s=>isBot(d,s)&&!(((d.hands||{})[K(s)]||{}).opened));
