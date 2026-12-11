@@ -380,6 +380,7 @@ details{font-size:12px;padding:8px 10px;line-height:1.7}
 
   <div class="right" id="rightPane">
     <section class="table" aria-label="table">
+      <div id="dealerBox">
       <div class="seat-title"><span data-i18n="dealer">庄家</span><b id="dStatus"></b></div>
       <div class="hand">
         <span class="hl" data-i18n="low">小墩</span>
@@ -392,6 +393,7 @@ details{font-size:12px;padding:8px 10px;line-height:1.7}
         <span class="hv" id="dBV"></span>
       </div>
       <div class="reason" id="dReason" hidden></div>
+      </div>
 
       <div id="playerBox">
         <button class="btn ghost small" id="sheetClose" type="button" hidden>收起 · Close</button>
@@ -1341,6 +1343,8 @@ function render(){
   $('#btnCutRand').hidden=true;
   $('#btnCutPick').hidden=true;
   $('#cutStyles').hidden=!cutting||S.cutDone||!S.diceRolled;
+  /* 切牌和发牌阶段还用不到庄家的墩位，收起来，把空间让给切牌方式 */
+  const dbx=document.getElementById('dealerBox'); if(dbx)dbx.hidden=(S.phase==='idle'||S.phase==='cut'||S.phase==='dealing');
   $('#btnRoll').hidden=!(cutting&&!S.cutDone&&!S.diceRolled)||S.diceRolling;
   $('#btnRoll').textContent=L('掷骰子','Roll dice');
   document.querySelectorAll('#cutStyles button').forEach(b=>{const c=CUT_STYLES.find(x=>x.id===b.dataset.id);if(c){b.textContent=L(c.zh,c.en);b.title=L(c.zhD,c.enD);}});
