@@ -329,6 +329,9 @@ details{font-size:12px;padding:8px 10px;line-height:1.7}
 :root{--tw:clamp(30px,9.6vw,40px)}
 .hand{grid-template-columns:36px minmax(0,1fr) 54px;gap:5px}
 .zone{min-height:calc(var(--tw)*2 + 12px);gap:6px;padding:5px}
+/* v4：桌面的状态文字分两行显示（手机竖屏一行放不下） */
+.dmsg{white-space:pre-line;font-size:12px;line-height:1.4}
+#soloChip{white-space:pre-line;line-height:1.4;font-size:13px;text-align:center}
 #menu{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
 #menu[hidden]{display:none}
 .menu-sheet{width:100%;max-width:520px;max-height:84dvh;overflow-y:auto;background:#0f2c20;border:2px solid #4a3516;border-bottom:0;border-radius:18px 18px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px))}
@@ -2048,8 +2051,8 @@ function playDice(faces,done){
   later(()=>{
     setHot(pos);
     const label=pos===0?L('庄家','the banker'):seatName(RING[pos]);
-    const t=L(`点数 ${total}：从${label}开始发牌`,`Total ${total}: dealing starts at ${label}`);
-    if(msg)msg.textContent=t; showNotice(t,false);
+    const t=L(`点数 ${total}\n从${label}开始发牌`,`Total ${total}\ndealing starts at ${label}`);
+    if(msg)msg.textContent=t; showNotice(t.replace('\n',' '),false);
   },1400+total*170);
   later(()=>{if(done)done();},1800+total*170);
 }
@@ -2143,7 +2146,7 @@ function renderHoles(){
     if(chip){const bk=(d.bank||{});chip.textContent=taken?String(mine?S.bank:nn(bk[K(k)],1000)):'';}
   });
   const inMPnow=!!MP&&!!MP.doc, sc0=document.getElementById('soloChip');
-  if(sc0)sc0.textContent=inMPnow?'':L('筹码 ','Chips ')+S.bank+(S.phase!=='idle'?L(' ｜ 本局下注 ',' | Bet this round '):'')+(S.phase!=='idle'?S.bet:'');
+  if(sc0)sc0.textContent=inMPnow?'':L('筹码 ','Chips ')+S.bank+(S.phase!=='idle'?'\n'+L('本局下注 ','Bet this round ')+S.bet:'');
   /* 联机：自己的牌显示在底部面板里（默认打开，点自己的洞可收起/打开） */
   const pb=document.getElementById('playerBox'), sc=document.getElementById('sheetClose');
   if(pb){
