@@ -1077,6 +1077,7 @@ function applyCutStyle(id){
   const st=CUT_STYLES.find(c=>c.id===id);
   if(!st||!S.deck||S.phase!=='cut'||S.cutDone||S.cutScene)return;
   S.cutScene=true;
+  $('#cutStyles').hidden=true; /* 切牌动画播放时收起切牌按钮，避免重复点 */
   const before=S.deck.slice();
   /* 联机：庄家把切牌的方式和切之前的牌写进牌桌，闲家端就能看到同样的切牌动画 */
   if(MP&&MP.actDealer&&MP.ref){const cid=Date.now().toString(36)+Math.random().toString(36).slice(2,6);MP.cutId=cid;try{MP.ref.update({cut:{id:cid,style:id,deck:before.map(enc),faces:(S.rollFaces&&S.rollFaces.length===3)?S.rollFaces:null}}).catch(()=>{});}catch(e){}}
@@ -1340,9 +1341,9 @@ function render(){
     else hint=L('点两张牌可以互换位置；摆好后点下方按钮切牌','Tap two tiles to swap them; press the button below to cut');
     $('#shuffleHint').textContent=hint;
   }
-  $('#btnAuto').hidden=!arr||(!!MP&&(!mpDealtMe()||myOpened()));
+  $('#btnAuto').hidden=!arr||(!!MP&&((!mpDealtMe()&&!MP.iAmDealer)||myOpened()));
   $('#btnAuto').textContent=L('自动理牌','Auto');
-  $('#btnClear').hidden=!arr||(!!MP&&(!mpDealtMe()||myOpened()));
+  $('#btnClear').hidden=!arr||(!!MP&&((!mpDealtMe()&&!MP.iAmDealer)||myOpened()));
   $('#btnClear').textContent=L('清空重理','Reset');
   $('#btnOpen').hidden=!arr||(!!MP&&((!mpDealtMe()&&!MP.iAmDealer)||myOpened()));
   $('#btnOpen').textContent=L('开牌','Reveal');
