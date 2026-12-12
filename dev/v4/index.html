@@ -1360,7 +1360,7 @@ function render(){
     let hint;
     if(S.phase==='dealing')hint='';
     else if(cutting)hint=S.cutDone?'':S.cutPick?L('点一叠牌，它会变成最上面一叠','Tap a stack to make it the top stack')
-      :L('选择切牌方式','Choose how to cut');
+      :'';
     else if(S.busy)hint=L('按住一张牌拖动，它会撞击其他牌；点空白处会弹开附近的牌；倾斜或摇动手机，牌会跟着动；想停了就点下方按钮','Hold and drag a tile to make it hit the others; tap empty space to push nearby tiles; tilt or shake your phone to move them; press the button below to stop');
     else hint=L('点两张牌可以互换位置；摆好后点下方按钮切牌','Tap two tiles to swap them; press the button below to cut');
     $('#shuffleHint').textContent=hint;
