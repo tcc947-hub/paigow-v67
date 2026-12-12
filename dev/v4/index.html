@@ -2184,7 +2184,8 @@ function buildWall(){
 function syncWall(){
   const w=document.getElementById('wall'), o=document.getElementById('oval'); if(!w||!o)return;
   buildWall();
-  w.hidden=o.classList.contains('cutting')||o.classList.contains('frozen');
+  /* 投骰子、选切牌方式时，台面外圈的牌先收起来 */
+  w.hidden=o.classList.contains('cutting')||o.classList.contains('frozen')||(S.phase==='cut'&&!S.cutDone);
 }
 buildHoles();
 
