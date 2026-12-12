@@ -1642,7 +1642,15 @@ function mpLeave(switching){
   if(!switching){
     if(me.iAmDealer||(me.doc&&me.doc.stage==='arrange')){mpStatus(L('本局进行中，不能离开座位','You cannot leave during a round'));return;}
   }
-  if(me.doc&&!me.iAmDealer&&me.doc.stage!=='arrange'){me.ref.update({seats:{[K(me.seat)]:false},seen:{[K(me.seat)]:null}}).catch(mpErr);}
+  if(me.doc&&!me.iAmDealer&&me.doc.stage!=='arrange'){
+    const d=me.doc, up={seats:{[K(me.seat)]:false},seen:{[K(me.seat)]:null}};
+    /* 最后一位真人离开时，把机器人也一起清走，不然机器人会一直占着座位 */
+    const humansLeft=seatsOf(d).filter(k=>k!==me.seat&&!isBot(d,k));
+    if(!humansLeft.length&&d.bots){
+      Object.keys(d.bots).forEach(k=>{ if(d.bots[k]){ up.seats[k]=false; up.seen[k]=null; up['bots.'+k]=null; up['names.'+k]=null; } });
+    }
+    me.ref.update(up).catch(mpErr);
+  }
   if(!switching&&HB){clearInterval(HB);HB=null;}
   if(!switching){
     if(me.unsub)me.unsub();
