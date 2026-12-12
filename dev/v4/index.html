@@ -1344,6 +1344,8 @@ function render(){
   $('#btnCutRand').hidden=true;
   $('#btnCutPick').hidden=true;
   $('#cutStyles').hidden=!cutting||S.cutDone||!S.diceRolled;
+  /* 选切牌方式时，牌堆图案会盖住切牌按钮，先收起来（切牌动画里仍有完整的牌） */
+  $('#deckGrid').hidden=!$('#cutStyles').hidden;
   /* 切牌和发牌阶段还用不到庄家的墩位，收起来，把空间让给切牌方式 */
   const dbx=document.getElementById('dealerBox'); if(dbx)dbx.hidden=(S.phase==='idle'||S.phase==='cut'||S.phase==='dealing');
   $('#btnRoll').hidden=!(cutting&&!S.cutDone&&!S.diceRolled)||S.diceRolling;
