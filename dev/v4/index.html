@@ -1979,6 +1979,7 @@ function mpMsg(){
   const d=MP.doc, st=d.stage||'idle', n=pl(d).length, oc=openedCount(d);
   if(st==='idle'){
     if(MP.iAmDealer)return {t:seatsOf(d).length>1?L('点“摆牌洗牌”，洗牌、切牌后发牌','Tap Shuffle to shuffle, cut and deal.'):L('等待其他人入座（至少 1 位闲家）','Waiting for players to take a seat (at least 1).')};
+    if(d.dice)return {t:''}; /* 庄家已经在投骰子，这时不用再提示等待 */
     return {t:L(`等待庄家（${seatName(MP.dealer)}）洗牌发牌`,`Waiting for the dealer (${seatName(MP.dealer)}) to shuffle and deal.`)};
   }
   if(st==='arrange'){
