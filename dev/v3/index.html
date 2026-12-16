@@ -489,8 +489,8 @@ const $=s=>document.querySelector(s);
 const HARMONY=396; /* 和谐三：点数 3 且最大单牌为 3-1 */
 
 /* 语言 */
-let LANG='zh';
-try{LANG=localStorage.getItem('pg_lang')==='en'?'en':'zh';}catch(e){}
+let LANG='en';
+try{LANG=localStorage.getItem('pg_lang')==='zh'?'zh':'en';}catch(e){}
 const L=(zh,en)=>LANG==='zh'?zh:en;
 
 /* 页面固定文字：[中文, English] */
